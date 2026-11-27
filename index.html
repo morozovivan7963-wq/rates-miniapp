@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Crypto & Fiat Terminal</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc;
+      --hint: #94a3b8; --btn: #3b82f6; --btn-txt: #ffffff;
+      --green: #22c55e; --red: #ef4444; --border: rgba(148,163,184,0.15);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 14px 14px 80px; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .title { font-size: 18px; font-weight: 700; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 20px; background: var(--card); color: var(--hint); border: 1px solid var(--border); }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--card); padding: 4px; border-radius: 12px; margin-bottom: 14px; }
+    .tab { border: none; background: transparent; color: var(--hint); padding: 9px 4px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .tab.active { background: var(--btn); color: var(--btn-txt); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: var(--hint); margin-bottom: 6px; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; font-size: 16px; font-weight: 600; outline: none;
+    }
+    .row { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+    .col { flex: 1; }
+    .swap-btn {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; height: 43px; width: 44px; font-size: 18px; cursor: pointer;
+    }
+    .chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .chip {
+      background: var(--bg); color: var(--hint); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .res-box { text-align: center; padding: 16px 10px; }
+    .res-val { font-size: 28px; font-weight: 800; margin: 4px 0; word-break: break-all; }
+    .res-sub { font-size: 13px; color: var(--hint); }
+    .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .mini-item { background: var(--bg); padding: 9px 10px; border-radius: 10px; font-size: 13px; }
+    .mini-item span { display: block; color: var(--hint); font-size: 11px; }
+    .rate-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .rate-row:last-child { border-bottom: none; }
+    .up { color: var(--green); font-weight: 600; font-size: 12px; }
+    .down { color: var(--red); font-weight: 600; font-size: 12px; }
+    .btn-refresh {
+      width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 12px; border-radius: 12px; font-weight: 600; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="title">💎 ФинТерминал</div>
+    <div class="badge" id="status">Загрузка...</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('conv', this)">🧮 Конвертер</button>
+    <button class="tab" onclick="switchTab('rates', this)">📈 Курсы</button>
+    <button class="tab" onclick="switchTab('pnl', this)">🚀 Профит</button>
+  </div>
+
+  <!-- ВКЛАДКА 1: КОНВЕРТЕР -->
+  <div id="conv" class="panel active">
+    <div class="card">
+      <label>Сумма</label>
+      <input type="number" id="amt" value="100" inputmode="decimal" oninput="calcConv()" />
+      <div class="chips">
+        <button class="chip" onclick="setAmt(100)">100</button>
+        <button class="chip" onclick="setAmt(1000)">1 000</button>
+        <button class="chip" onclick="setAmt(10000)">10 000</button>
+        <button class="chip" onclick="setAmt(0.5)">0.5</button>
+        <button class="chip" onclick="setAmt(1)">1</button>
+      </div>
+      <div class="row">
+        <div class="col">
+          <label>Из</label>
+          <select id="fromCur" onchange="calcConv()"></select>
+        </div>
+        <button class="swap-btn" onclick="swapCur()">⇄</button>
+        <div class="col">
+          <label>В</label>
+          <select id="toCur" onchange="calcConv()"></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card res-box">
+      <div class="res-sub" id="convLabel">100 USD =</div>
+      <div class="res-val" id="convResult">...</div>
+      <div class="mini-grid" id="miniGrid"></div>
+    </div>
+  </div>
+
+  <!-- ВКЛАДКА 2: КУРСЫ -->
+  <div id="rates" class="panel">
+    <div class="card" id="fiatList"></div>
+    <div class="card" id="cryptoList"></div>
+    <button class="btn-refresh" onclick="loadData(true)">🔄 Обновить котировки</button>
+  </div>
+
+  <!-- ВКЛАДКА 3: КАЛЬКУЛЯТОР ПРОФИТА -->
+  <div id="pnl" class="panel">
+    <div class="card">
+      <label>Монета (автоподстановка цены)</label>
+      <select id="pnlCoin" onchange="fillCoinPrice()">
+        <option value="BTC">Bitcoin (BTC)</option>
+        <option value="ETH">Ethereum (ETH)</option>
+        <option value="TON" selected>Toncoin (TON)</option>
+        <option value="SOL">Solana (SOL)</option>
+      </select>
+      <div class="row">
+        <div class="col">
+          <label>Вложение ($)</label>
+          <input type="number" id="investUsd" value="500" inputmode="decimal" oninput="calcPnl()" />
+        </div>
+        <div class="col">
+          <label>Цена входа ($)</label>
+          <input type="number" id="entryPrice" value="5" inputmode="decimal" oninput="calcPnl()" />
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label>Целевая цена продажи ($)</label>
+        <input type="number" id="exitPrice" value="8" inputmode="decimal" oninput="calcPnl()" />
+      </div>
+    </div>
+
+    <div class="card res-box">
+      <div class="res-sub">Итоговый баланс и прибыль</div>
+      <div class="res-val" id="pnlTotal">$800.00</div>
+      <div id="pnlProfit" class="up">+$300.00 (+60.0%)</div>
+      <div class="res-sub" id="pnlRub" style="margin-top:6px">≈ 0 ₽</div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const tp = tg.themeParams || {};
+      if (tp.bg_color) document.documentElement.style.setProperty('--bg', tp.bg_color);
+      if (tp.secondary_bg_color) document.documentElement.style.setProperty('--card', tp.secondary_bg_color);
+      if (tp.text_color) document.documentElement.style.setProperty('--text', tp.text_color);
+      if (tp.hint_color) document.documentElement.style.setProperty('--hint', tp.hint_color);
+      if (tp.button_color) document.documentElement.style.setProperty('--btn', tp.button_color);
+      if (tp.button_text_color) document.documentElement.style.setProperty('--btn-txt', tp.button_text_color);
+      tg.MainButton.setText("📤 Отправить расчёт в чат");
+      tg.MainButton.show();
+      tg.MainButton.onClick(sendToBot);
+    }
+
+    const CURRENCIES = ["USD", "RUB", "EUR", "CNY", "BTC", "ETH", "TON", "SOL", "USDT"];
+    let rubRates = { RUB: 1, USD: 95, EUR: 103, CNY: 13.2, BTC: 8500000, ETH: 300000, TON: 500, SOL: 18000, USDT: 95 };
+    let usdRates = { BTC: 90000, ETH: 3100, TON: 5.3, SOL: 190, USDT: 1 };
+    let deltas = {};
+    let activeTab = "conv";
+    let lastSummary = "";
+
+    function initSelects() {
+      const f = document.getElementById("fromCur"), t = document.getElementById("toCur");
+      CURRENCIES.forEach(c => {
+        f.add(new Option(c, c, false, c === "USD"));
+        t.add(new Option(c, c, false, c === "RUB"));
+      });
+    }
+
+    function haptic() { tg?.HapticFeedback?.impactOccurred("light"); }
+
+    function switchTab(id, el) {
+      haptic();
+      activeTab = id;
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      el.classList.add("active");
+      document.getElementById(id).classList.add("active");
+      if (id === "conv") calcConv();
+      if (id === "pnl") calcPnl();
+    }
+
+    function setAmt(v) { haptic(); document.getElementById("amt").value = v; calcConv(); }
+
+    function swapCur() {
+      haptic();
+      const f = document.getElementById("fromCur"), t = document.getElementById("toCur");
+      [f.value, t.value] = [t.value, f.value];
+      calcConv();
+    }
+
+    function fmt(n, cur) {
+      if (cur === "BTC" || (n < 1 && n > 0)) return n.toFixed(6).replace(/\.?0+$/, "");
+      return n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+    }
+
+    function calcConv() {
+      const amt = parseFloat(document.getElementById("amt").value) || 0;
+      const from = document.getElementById("fromCur").value;
+      const to = document.getElementById("toCur").value;
+      const inRub = amt * (rubRates[from] || 1);
+      const res = inRub / (rubRates[to] || 1);
+
+      document.getElementById("convLabel").innerText = `${fmt(amt, from)} ${from} =`;
+      document.getElementById("convResult").innerText = `${fmt(res, to)} ${to}`;
+
+      const grid = ["RUB", "USD", "EUR", "BTC"].filter(c => c !== from).map(c =>
+        `<div class="mini-item"><span>${c}</span><b>${fmt(inRub / rubRates[c], c)}</b></div>`
+      ).join("");
+      document.getElementById("miniGrid").innerHTML = grid;
+      lastSummary = `🧮 Конвертация из Mini App:\n${fmt(amt, from)} ${from} = ${fmt(res, to)} ${to}`;
+    }
+
+    function fillCoinPrice() {
+      const c = document.getElementById("pnlCoin").value;
+      const p = usdRates[c] || 100;
+      document.getElementById("entryPrice").value = p;
+      document.getElementById("exitPrice").value = +(p * 1.25).toFixed(p < 10 ? 2 : 0);
+      calcPnl();
+    }
+
+    function calcPnl() {
+      const inv = parseFloat(document.getElementById("investUsd").value) || 0;
+      const entry = parseFloat(document.getElementById("entryPrice").value) || 1;
+      const exit = parseFloat(document.getElementById("exitPrice").value) || 0;
+      const coin = document.getElementById("pnlCoin").value;
+
+      const total = inv * (exit / entry);
+      const profit = total - inv;
+      const pct = ((exit - entry) / entry) * 100;
+      const rubTotal = total * (rubRates.USD || 95);
+
+      document.getElementById("pnlTotal").innerText = `$${total.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+      const pEl = document.getElementById("pnlProfit");
+      pEl.className = profit >= 0 ? "up" : "down";
+      pEl.innerText = `${profit >= 0 ? "+" : ""}$${profit.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
+      document.getElementById("pnlRub").innerText = `≈ ${rubTotal.toLocaleString("ru-RU", { maximumFractionDigits: 0 })} ₽`;
+
+      lastSummary = `🚀 Расчёт сделки (${coin}):\nВложение: $${inv} по $${entry}\nЦель: $${exit} → Итого: $${total.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
+    }
+
+    function renderRates() {
+      document.getElementById("fiatList").innerHTML = ["USD", "EUR", "CNY"].map(c =>
+        `<div class="rate-row"><b>${c} / RUB</b><span><b>${rubRates[c].toFixed(2)} ₽</b></span></div>`
+      ).join("");
+      document.getElementById("cryptoList").innerHTML = ["BTC", "ETH", "TON", "SOL"].map(c => {
+        const d = deltas[c] || 0;
+        return `<div class="rate-row"><b>${c}</b><span><b>$${usdRates[c].toLocaleString("en-US", { maximumFractionDigits: 2 })}</b> <span class="${d >= 0 ? 'up' : 'down'}">(${d >= 0 ? '+' : ''}${d.toFixed(2)}%)</span></span></div>`;
+      }).join("");
+    }
+
+    async function loadData(manual = false) {
+      if (manual) haptic();
+      const st = document.getElementById("status");
+      st.innerText = "Обновление...";
+      try {
+        const [fRes, cRes] = await Promise.all([
+          fetch("https://www.cbr-xml-daily.ru/daily_json.js").then(r => r.json()),
+          fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,the-open-network,solana,tether&vs_currencies=usd,rub&include_24hr_change=true").then(r => r.json())
+        ]);
+        const v = fRes.Valute;
+        ["USD", "EUR", "CNY"].forEach(c => rubRates[c] = v[c].Value / v[c].Nominal);
+        const map = { bitcoin: "BTC", ethereum: "ETH", "the-open-network": "TON", solana: "SOL", tether: "USDT" };
+        Object.entries(map).forEach(([id, t]) => {
+          if (cRes[id]) {
+            rubRates[t] = cRes[id].rub;
+            usdRates[t] = cRes[id].usd;
+            deltas[t] = cRes[id].usd_24h_change || 0;
+          }
+        });
+        st.innerText = "🟢 Live";
+      } catch (e) {
+        st.innerText = "🟡 Кэш";
+      }
+      renderRates();
+      calcConv();
+      fillCoinPrice();
+    }
+
+    function sendToBot() {
+      if (tg) {
+        tg.HapticFeedback?.notificationOccurred("success");
+        tg.sendData(JSON.stringify({ text: lastSummary }));
+      } else {
+        alert(lastSummary);
+      }
+    }
+
+    initSelects();
+    loadData();
+  </script>
+</body>
+</html>
